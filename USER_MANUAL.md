@@ -259,9 +259,9 @@ Ask the manager to fill `SMTP_USER`, `SMTP_PASS`, etc. in `.env` if emails are n
    - Turn on **Auto-email last week’s staff CSV every Monday** (laptop + app must be running), or  
    - Click **Download staff CSV** and forward it yourself  
 
-The report is a spreadsheet of staff check-in / check-out times for the previous Monday–Sunday. It goes to **both** addresses when both are listed.
+The report is a spreadsheet of staff check-in / check-out times for the previous Monday–Sunday. It goes to **both** addresses when both are listed — **two emails is fine** (comma-separated).
 
-SMTP must be configured for emailing (same as parent emails).
+SMTP must be configured for emailing (same as parent emails). If send fails, Settings shows the real error (often “SMTP not configured” or a Gmail App Password problem). Check that Settings says **SMTP is configured**, then click **Email last week’s staff report now** again.
 
 ---
 
@@ -325,6 +325,7 @@ Keep cloud copies for **at least 2 years**. Do not delete old backup files until
 | Can’t open Roster/Logs | Enter the Staff PIN. If forgotten, open `.env` and check `STAFF_PIN`. |
 | Page won’t load | Confirm `npm start` is running. Use `http://localhost:3001`. |
 | Emails not sending | SMTP not configured, or Gmail App Password missing — check Settings status. |
+| Staff report email fails | Two emails is OK (comma-separated). Check Settings SMTP status, then click **Email last week’s staff report now** and read the red error text. Need `SMTP_HOST` / `SMTP_USER` / `SMTP_PASS` in `.env`, then restart `npm start`. |
 | Backup not appearing in OneDrive | Confirm the **Cloud backup folder** path is correct, OneDrive is signed in and syncing, and `npm start` was running that day. Click **Create backup now** to test. |
 | “Cloud copy failed” after backup | The path may be wrong, the drive letter changed, or OneDrive is offline — fix the path in Settings and try again. Local backup under `data\backups\` still exists. |
 | Laptop / app down | Use a **paper sign-in sheet** for that session only; resume digital check-in when the app is back. |

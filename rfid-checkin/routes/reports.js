@@ -51,12 +51,22 @@ router.post("/staff-week/email", async (req, res) => {
       logs,
       overrideTo: req.body?.toEmail,
     });
-    if (result.status === "sent") {
+    if (result.status === "sent" || result.status === "partial") {
       setSetting("last_staff_report_sent", new Date().toISOString());
       setSetting("last_staff_report_week", `${from}_${to}`);
     }
-    const status = result.status === "sent" ? 200 : result.status === "skipped" ? 400 : 500;
-    res.status(status).json(result);
+    // Always include `error` so the browser toast shows the real reason (SMTP, bad address, etc.)
+    const payload = {
+      ...result,
+      error: result.error || result.detail,
+    };
+    const status =
+      result.status === "sent" || result.status === "partial"
+        ? 200
+        : result.status === "skipped"
+          ? 400
+          : 500;
+    res.status(status).json(payload);
   } catch (err) {
     res.status(500).json({ status: "failed", detail: err.message || "Report failed" });
   }

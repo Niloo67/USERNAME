@@ -130,29 +130,45 @@ function staffLogsToCsv(logs) {
 }
 
 /**
- * Email accountant a CSV of staff punches for a week.
- * @returns {{ status: 'sent'|'skipped'|'failed', detail: string, from?: string, to?: string, count?: number }}
+ * Email accountant / centre a CSV of staff punches for a week.
+ * Supports multiple recipients (comma or semicolon separated).
+ * Sends to each address separately so one bad address does not block the others.
+ * @returns {{ status: 'sent'|'skipped'|'failed'|'partial', detail: string, error?: string, from?: string, to?: string, count?: number }}
  */
 function parseEmailList(raw) {
   return String(raw || "")
     .split(/[,;]+/)
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter((email, i, arr) => arr.indexOf(email) === i);
 }
 
-async function sendStaffWeekReport({ from, to, logs, overrideTo } = {}) {
+function looksLikeEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+async function sendStaffWeekReport({ from: weekFrom, to: weekTo, logs, overrideTo } = {}) {
   const raw = String(
     overrideTo ||
       getSetting("accountant_email", process.env.ACCOUNTANT_EMAIL || DEFAULT_STAFF_REPORT_EMAILS)
   ).trim();
   const recipients = parseEmailList(raw);
   if (!recipients.length) {
-    return { status: "skipped", detail: "No accountant / centre email configured" };
+    const detail = "No accountant / centre email configured";
+    return { status: "skipped", detail, error: detail };
   }
-  const recipient = recipients.join(", ");
+
+  const invalid = recipients.filter((e) => !looksLikeEmail(e));
+  if (invalid.length) {
+    const detail = `Invalid email address(es): ${invalid.join(", ")}. Use commas between addresses, e.g. a@x.com, b@y.com`;
+    return { status: "skipped", detail, error: detail, recipients };
+  }
+
   const transport = getTransporter();
   if (!transport) {
-    return { status: "skipped", detail: "SMTP not configured" };
+    const detail =
+      "SMTP not configured — set SMTP_HOST, SMTP_USER, and SMTP_PASS in .env (Gmail App Password), then restart npm start";
+    return { status: "skipped", detail, error: detail, recipients };
   }
 
   const centreName = getSetting("centre_name", process.env.CENTRE_NAME || "Kumon NDG Learning Centre");
@@ -160,53 +176,83 @@ async function sendStaffWeekReport({ from, to, logs, overrideTo } = {}) {
   const count = (logs || []).length;
   const fromName = process.env.SMTP_FROM_NAME || centreName;
   const fromEmail = process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER;
-  const subject = `Staff attendance ${from} to ${to} — ${centreName}`;
+  const subject = `Staff attendance ${weekFrom} to ${weekTo} — ${centreName}`;
   const text = [
     `Hello,`,
     ``,
     `Attached is the staff check-in / check-out report for ${centreName}.`,
-    `Period: ${from} → ${to}`,
+    `Period: ${weekFrom} → ${weekTo}`,
     `Entries: ${count}`,
-    ``,
-    `Sent to: ${recipient}`,
     ``,
     `This is an automated message from the centre check-in system.`,
   ].join("\n");
+  const attachment = {
+    filename: `staff-attendance-${weekFrom}_to_${weekTo}.csv`,
+    content: csv,
+    contentType: "text/csv",
+  };
 
-  try {
-    const info = await transport.sendMail({
-      from: `"${fromName}" <${fromEmail}>`,
-      to: recipients,
-      subject,
-      text,
-      attachments: [
-        {
-          filename: `staff-attendance-${from}_to_${to}.csv`,
-          content: csv,
-          contentType: "text/csv",
-        },
-      ],
-    });
+  // Send one-by-one: two addresses are fine; if one fails, the other can still succeed.
+  const sent = [];
+  const failed = [];
+  for (const address of recipients) {
+    try {
+      const info = await transport.sendMail({
+        from: `"${fromName}" <${fromEmail}>`,
+        to: address,
+        subject,
+        text,
+        attachments: [attachment],
+      });
+      sent.push({ address, detail: info.messageId || "OK" });
+    } catch (err) {
+      failed.push({ address, detail: err.message || "Send failed" });
+    }
+  }
+
+  const recipient = recipients.join(", ");
+  if (sent.length && !failed.length) {
     return {
       status: "sent",
-      detail: info.messageId || "OK",
-      from,
-      to,
+      detail: `Sent to ${sent.map((s) => s.address).join(", ")}`,
+      from: weekFrom,
+      to: weekTo,
       recipient,
       recipients,
-      count,
-    };
-  } catch (err) {
-    return {
-      status: "failed",
-      detail: err.message || "Send failed",
-      from,
-      to,
-      recipient,
-      recipients,
+      sent,
       count,
     };
   }
+  if (sent.length && failed.length) {
+    const detail = `Partial send. OK: ${sent.map((s) => s.address).join(", ")}. Failed: ${failed
+      .map((f) => `${f.address} (${f.detail})`)
+      .join("; ")}`;
+    return {
+      status: "partial",
+      detail,
+      error: detail,
+      from: weekFrom,
+      to: weekTo,
+      recipient,
+      recipients,
+      sent,
+      failed,
+      count,
+    };
+  }
+
+  const detail = failed.map((f) => `${f.address}: ${f.detail}`).join("; ") || "Send failed";
+  return {
+    status: "failed",
+    detail,
+    error: detail,
+    from: weekFrom,
+    to: weekTo,
+    recipient,
+    recipients,
+    failed,
+    count,
+  };
 }
 
 module.exports = {

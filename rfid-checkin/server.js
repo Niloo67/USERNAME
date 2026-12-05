@@ -47,10 +47,10 @@ async function maybeSendWeeklyStaffReport() {
   if (getSetting("last_staff_report_week", "") === weekKey) return;
   const { logs } = listStaffLogs({ from, to });
   const result = await sendStaffWeekReport({ from, to, logs });
-  if (result.status === "sent") {
+  if (result.status === "sent" || result.status === "partial") {
     setSetting("last_staff_report_sent", new Date().toISOString());
     setSetting("last_staff_report_week", weekKey);
-    console.log(`Staff week report emailed (${from} → ${to}, ${logs.length} entries)`);
+    console.log(`Staff week report emailed (${from} → ${to}, ${logs.length} entries): ${result.detail}`);
   } else if (result.status !== "skipped") {
     console.warn("Staff week report failed:", result.detail);
   }

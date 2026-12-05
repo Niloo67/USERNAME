@@ -264,14 +264,20 @@
             body: JSON.stringify({ week: "previous" }),
           });
           playTone("in");
-          toast(`Staff report emailed (${result.count || 0} entries)`);
-          const s = await api("/api/settings");
-          $("#staff-report-status").textContent = s.lastStaffReportSent
-            ? `Last staff report emailed: ${s.lastStaffReportSent} (${result.count || 0} entries)`
-            : `Report sent (${result.count || 0} entries)`;
+          const who = result.recipient || result.detail || "";
+          toast(
+            result.status === "partial"
+              ? `Staff report partly sent (${result.count || 0} entries). ${result.detail || ""}`
+              : `Staff report emailed (${result.count || 0} entries)${who ? ` → ${who}` : ""}`
+          );
+          $("#staff-report-status").textContent =
+            result.detail ||
+            `Last staff report emailed: ${new Date().toISOString()} (${result.count || 0} entries)`;
         } catch (err) {
           playTone("error");
-          toast(err.message);
+          const detail = err.data?.detail || err.data?.error || err.message;
+          toast(detail);
+          $("#staff-report-status").textContent = `Send failed: ${detail}`;
         }
       });
 
